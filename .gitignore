@@ -31,3 +31,7 @@ figures/
 # R workspace files
 .RData
 .Rhistory
+# FCRL2 analysis outputs carry per-patient data; the repo is public, keep them local
+target_additional_analysis_s/*fcrl2*/*.html
+target_additional_analysis_s/*fcrl2*/*results*.json
+target_additional_analysis_s/*fcrl2*/*.npz
