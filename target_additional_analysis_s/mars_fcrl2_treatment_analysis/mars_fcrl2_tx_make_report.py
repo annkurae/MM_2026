@@ -154,6 +154,31 @@ def _classes(grp):
 CLN, CLR = _classes('Naive'), _classes('Refractory')
 med_cls = lambda L: sorted(len(x) for x in L)[len(L) // 2] if L else None
 bcma_n = lambda L: sum('Anti-BCMA' in x for x in L)
+adjHP = {m['model']: m for m in A['log2'][T]}['+ HP + proliferation']
+adjHPC = {m['model']: m for m in A['log2']['CD38']}['+ HP + proliferation']
+_a3T = R['three_groups']['adjusted'][T]['terms']
+_a3C = R['three_groups']['adjusted']['CD38']['terms']
+relT, darT = _a3T['RRMM naive'][0], _a3T['RRMM refractory'][0] - _a3T['RRMM naive'][0]
+relC, darC = _a3C['RRMM naive'][0], _a3C['RRMM refractory'][0] - _a3C['RRMM naive'][0]
+DCH = R['definition_change']
+sig_sub = [x['split'] for x in R['sensitivity'] if x['gene'] == T and x.get('p') is not None
+           and x['p'] < 0.05]
+n_sub = sum(1 for x in R['sensitivity'] if x['gene'] == T)
+
+
+def sigword(p_):
+    return ('significant' if p_ < 0.05 else
+            'a trend short of significance' if p_ < 0.1 else 'not significant')
+
+
+def size_vs(a_, b_):
+    """How step a compares with step b (both log2, usually negative)."""
+    r_ = abs(a_) / abs(b_) if b_ else float('inf')
+    if r_ < 0.67:
+        return 'smaller than'
+    if r_ <= 1.5:
+        return 'about the size of'
+    return f'{r_:.1f}× the size of'
 
 # ================================================================== 1 · summary
 summary = f'''
@@ -163,14 +188,14 @@ treatment, and on daratumumab in particular?</b> It answers it four ways: a
 cross-sectional contrast in relapsed/refractory myeloma, a within-patient contrast
 before and during daratumumab, the response to the next daratumumab-containing line,
 and the anti-BCMA CAR-T cohort at single-cell resolution.</p>
-<p class="lead"><b>1 · {T} is not detectably lower after daratumumab.</b> In RRMM,
-Dara-refractory patients have a median of {g(pT["med_b"])} {U} against
-{g(pT["med_a"])} in Dara-naive patients ({g(pT["log2fc"], 2)} log₂, {peq(pT["p"])},
-n = {pT["n_b"]} vs {pT["n_a"]}); the fraction of malignant cells carrying {T} is
-the same ({g(pT["pf"]["med_b"])}% vs {g(pT["pf"]["med_a"])}%, {peq(pT["pf"]["p"])}).
-Adjusted for prior lines, HP and proliferation the estimate is
-{g(adjT[FULL]["beta"], 2)} log₂ (95% CI {g(adjT[FULL]["lo"], 2)} to
-{g(adjT[FULL]["hi"], 2)}, {peq(adjT[FULL]["p"])}).</p>
+<p class="lead"><b>1 · Across patients {T} is lower in Dara-refractory RRMM, but nothing ties
+the gap to daratumumab.</b> Dara-refractory patients have a median of {g(pT["med_b"])} {U}
+against {g(pT["med_a"])} in Dara-naive patients ({g(pT["log2fc"], 2)} log₂, {peq(pT["p"])} —
+{sigword(pT["p"])}; n = {pT["n_b"]} vs {pT["n_a"]}); the fraction of malignant cells carrying
+{T} is the same ({g(pT["pf"]["med_b"])}% vs {g(pT["pf"]["med_a"])}%, {peq(pT["pf"]["p"])}). The
+gap shrinks with adjustment: {g(adjHP["beta"], 2)} log₂ for HP and proliferation
+({peq(adjHP["p"])}), {g(adjT[FULL]["beta"], 2)} with prior lines added (95% CI
+{g(adjT[FULL]["lo"], 2)} to {g(adjT[FULL]["hi"], 2)}, {peq(adjT[FULL]["p"])}).</p>
 <p class="lead"><b>2 · The comparison can see a daratumumab effect — {T} just is not
 one.</b> CD38, daratumumab's own target, is {g(pc38["log2fc"], 2)} log₂ lower in the
 same patients ({qeq(pc38["q"])}) and stays lower after adjustment
@@ -194,6 +219,23 @@ so {T} is no more confined to a subpopulation than BCMA is. At the cell level it
 co-occurs with FCRL5 (OR {g(cco["FCRL5"]["or_mh"], 2)}) and is independent of GPRC5D
 (OR {g(cco["GPRC5D"]["or_mh"], 2)}) and BCMA (OR {g(cco["TNFRSF17"]["or_mh"], 2)}). It
 does not predict CAR-T response (6-month {peq(c6[T]["p"])}).</p>
+<p class="lead"><b>5 · Against newly diagnosed myeloma, {T} follows the disease course.</b>
+NDMM (Dara-naive) {g(R["three_groups"]["genes"][T]["groups"]["NDMM"]["med"])} → RRMM Dara-naive
+{g(R["three_groups"]["genes"][T]["groups"]["RRMM naive"]["med"])} → RRMM Dara-refractory
+{g(R["three_groups"]["genes"][T]["groups"]["RRMM refractory"]["med"])} {U} (Kruskal–Wallis
+{qeq(R["three_groups"]["genes"][T]["kw_q"])}); only NDMM vs Dara-refractory differs significantly.
+Adjusted for HP and proliferation, the step that coincides with daratumumab ({g(darT, 2)} log₂)
+is {size_vs(darT, relT)} the step from NDMM to early relapse ({g(relT, 2)}); for CD38 it is
+{size_vs(darC, relC)} it ({g(darC, 2)} vs {g(relC, 2)}). The gradient weakens when AL
+amyloidosis is removed from the NDMM group.</p>
+<p class="lead"><b>6 · {T} persists after BCMA- and GPRC5D-directed therapy.</b> In
+{R["tcell_redirect"]["n"]["Anti-GPRC5D (all also anti-BCMA)"]} talquetamab-exposed tumours GPRC5D is
+largely gone (median {g(R["tcell_redirect"]["genes"]["GPRC5D"]["groups"]["Anti-GPRC5D (all also anti-BCMA)"]["med"])}
+{U}) while {T} sits at {g(R["tcell_redirect"]["genes"][T]["groups"]["Anti-GPRC5D (all also anti-BCMA)"]["med"])},
+the same as in Dara-refractory patients never given T-cell redirection
+({g(R["tcell_redirect"]["genes"][T]["groups"]["No T-cell redirection · Dara-refractory"]["med"])}); after anti-BCMA
+therapy it is {g(R["tcell_redirect"]["genes"][T]["groups"]["Anti-BCMA"]["med"])} (n =
+{R["tcell_redirect"]["n"]["Anti-BCMA"]}). Descriptive, small n (§11).</p>
 '''
 section('01 · Summary', 'What this report found', [hero(summary)])
 
@@ -238,8 +280,8 @@ cards = [tl,
 section('02 · Cohort', 'Who is in the cohort', cards,
         lead=f'One row per patient — the first available biopsy — matching the malignant-gate '
              f'report patient for patient, so every {T} value here is the one shown there. '
-             f'The cohort spans MGUS to heavily pre-treated RRMM, which is why every treatment '
-             f'comparison below is restricted to RRMM.')
+             f'The cohort spans MGUS to heavily pre-treated RRMM, which is why every daratumumab '
+             f'contrast below is made within RRMM, with Dara-naive NDMM added as a reference in §6.')
 
 # ================================================================== 3 · exposure
 ag = [d for d in CO['exposure_agents'] if d['exposed'] > 0]
@@ -290,7 +332,7 @@ cards = [
          tbl(['Project', 'Time point', 'Samples (≥ 50 malignant cells)', 'Regimen'],
              [[esc(p), esc(t), n, esc(R['meta']['on_dara_regimen'].get(p, ''))]
               for p, t, n in CO['on_dara_samples']]),
-         cap(cohort='all retained samples, on-treatment time points only', note='Sample level. These carry the within-patient analysis (§8) and are excluded '
+         cap(cohort='all retained samples, on-treatment time points only', note='Sample level. These carry the within-patient analysis (§9) and are excluded '
                   'from the cross-sectional contrast.')),
     reading(f'Among treated patients with a record, {pc(dara_row["exposed"], dara_row["n"])} '
             f'had received daratumumab and {pc(dara_row["refractory"], dara_row["n"])} were '
@@ -307,6 +349,9 @@ section('03 · Treatment exposure', 'What patients had received before biopsy', 
 # ================================================================== 4 · descriptive
 DT = R['descriptive_tx']
 order = [k for k in DT['order']]
+_dmeds = [lmed(DT['points'][T][k]) for k in order if k != 'Unknown' and DT['points'][T].get(k)]
+_desc_verb = ('steps down with each treatment state' if all(a_ >= b_ for a_, b_ in zip(_dmeds, _dmeds[1:]))
+              else 'is lower in the later treatment states, though not step by step')
 lab4 = {'Untreated': 'Untreated', 'Treated, Dara-naive': 'Treated · Dara-naive',
         'Dara-exposed': 'Dara · exposed', 'Dara-refractory': 'Dara · refractory',
         'On Dara at biopsy': 'On Dara · at biopsy', 'Unknown': 'Unknown'}
@@ -326,7 +371,7 @@ cards = [
              test='brackets: Mann–Whitney between neighbours, unadjusted',
              correction='none — descriptive'), tight=True) + '</div>'
     + details('Table view', tab4),
-    reading(f'Median {T} steps down with each treatment state — '
+    reading(f'Median {T} {_desc_verb} — '
             + '; '.join(f'{k} {fm(lmed(DT["points"][T][k]), 0)}'
                         for k in order if k not in ('Unknown',) and DT['points'][T].get(k))
             + f' {U} — and CD38 does the same. But the states differ in disease stage as much as '
@@ -363,16 +408,146 @@ cards = [
              unit='n / N recorded (%), or median [IQR]',
              note='The arms come from different studies: naive is mostly the Kydar and BISE '
                   'trial screening biopsies, refractory mostly CAR-T candidates and other RRMM.')),
+    card('Definition change since the first version of this report',
+         tbl(['Gene', 'First reported: naive median (n)', 'p', 'Now: naive median (n)', 'p',
+              'Refractory median (n)'],
+             [[('<b>' + esc(LAB[x]) + '</b>' if x == T else esc(LAB[x])),
+               f"{g(DCH['genes'][x]['old']['med_a'])} ({DCH['genes'][x]['old']['n_a']})",
+               pv(DCH['genes'][x]['old']['p']),
+               f"{g(DCH['genes'][x]['new']['med_a'])} ({DCH['genes'][x]['new']['n_a']})",
+               pv(DCH['genes'][x]['new']['p']),
+               f"{g(DCH['genes'][x]['new']['med_b'])} ({DCH['genes'][x]['new']['n_b']})"] for x in GENES]),
+         cap(cohort=f"RRMM; {DCH['n_old']} → {DCH['n_new']} Dara-naive patients", unit=f'{U} median',
+             test='Mann–Whitney U',
+             note=f"A blank daratumumab field now counts as 'not given' only with a line count or "
+                  f"regimen text. {len(DCH['moved'])} patients had neither — only refractory flags, all "
+                  f"0, which read as zero-filled placeholders — and are now unknown: "
+                  f"{esc(', '.join(m[0] for m in DCH['moved']))}. Changed on data-quality grounds; "
+                  f"the first-reported numbers are kept here.")),
     reading(f'{T} is {g(abs(pT["log2fc"]), 2)} log₂ lower in Dara-refractory patients, '
-            f'but the difference is not significant ({peq(pT["p"])}), and the fraction of '
+            f'{sigword(pT["p"])} ({peq(pT["p"])}), and the fraction of '
             f'cells expressing it does not move at all. The arms differ in almost everything '
             f'else — prior lines ({t1[4][1]} vs {t1[4][2]}), proliferation, platform and source '
             f'study — so even a significant difference here could not have been attributed to '
-            f'daratumumab. §6 and §7 test whether the comparison is sensitive at all, and '
+            f'daratumumab. §6 adds NDMM as a reference; §7 and §8 test whether the comparison is sensitive at all, and '
             f'whether the confounders explain the gap.')]
 section('05 · Primary', 'Dara-refractory vs Dara-naive, within RRMM', cards,
         lead='The pre-specified contrast. RRMM only, first available biopsy, biopsies taken '
              'during daratumumab excluded. One test, so no correction.')
+
+# ================================================================== 6 · three groups
+TG = R['three_groups']
+G3 = TG['order']
+L3 = {'NDMM': 'NDMM · Dara-naive', 'RRMM naive': 'RRMM · Dara-naive',
+      'RRMM refractory': 'RRMM · Dara-refractory'}
+tg, tpf, ta = TG['genes'], TG['pf'], TG['adjusted']
+nd_c = TG['ndmm_composition']
+pr = {(d['a'], d['b']): d for d in tg[T]['pairs']}
+prc = {(d['a'], d['b']): d for d in tg['CD38']['pairs']}
+s3 = {(x['split'], x['gene']): x for x in TG['sensitivity']}
+my3 = s3[('myeloma only — AL and plasmacytoma removed', T)]
+un3 = s3[('NDMM untreated only', T)]
+aT, aC = ta[T]['terms'], ta['CD38']['terms']
+
+
+def bs3(pts, **kw):
+    return bs(pts, G3, labels=L3, W=420, highlight=['RRMM refractory'], **kw)
+
+
+def g3cell(e, k, d=1):
+    v = e['groups'][k]
+    return f"{g(v['med'], d)} [{g(v['q25'], d)}–{g(v['q75'], d)}]"
+
+
+def pcell(e, a, b):
+    d = next(x for x in e['pairs'] if x['a'] == a and x['b'] == b)
+    return f"{g(d['log2fc'], 2)} ({pv(d['p'])} / {pv(d['q'])})"
+
+
+rows3 = [[('<b>' + esc(LAB[x]) + '</b>' if x == T else esc(LAB[x])),
+          *[g3cell(tg[x], k) for k in G3], pv(tg[x]['kw_p']), pv(tg[x]['kw_q']),
+          pcell(tg[x], 'NDMM', 'RRMM naive'), pcell(tg[x], 'RRMM naive', 'RRMM refractory'),
+          pcell(tg[x], 'NDMM', 'RRMM refractory')] for x in GENES]
+pf_rows3 = [[esc(LAB[x]), *[f"{g(tpf[x]['groups'][k]['med'])}%" for k in G3], pv(tpf[x]['kw_p']),
+             pv(tpf[x]['kw_q'])] for x in GENES]
+adj_rows3 = [[esc(LAB[x]), ta[x]['n'],
+              *[f"{g(ta[x]['terms'][t][0], 2)} [{g(ta[x]['terms'][t][1], 2)}, {g(ta[x]['terms'][t][2], 2)}] "
+                f"({pv(ta[x]['terms'][t][3])})" for t in ['RRMM naive', 'RRMM refractory', 'HP+', 'prolif high']]]
+             for x in GENES]
+sens_rows3 = [[esc(x['split']), esc(LAB[x['gene']]), *[f"{g(x['med'][k])} (n={x['n'][k]})" for k in G3],
+               pv(x['kw_p']), *[pv(pp) for _, _, pp in x['pairs']]] for x in TG['sensitivity']]
+cg3 = ''.join(card(LAB[x], bs3(tg[x]['points'], unit=U),
+                   cap(unit=LU, test='Kruskal–Wallis; brackets Mann–Whitney between neighbours',
+                       statistic=f"KW {peq(tg[x]['kw_p'])}", correction=f"BH over 5 genes, {qeq(tg[x]['kw_q'])}"),
+                   tight=True) for x in GENES[1:])
+ycap = max(v for k in G3 for v in tpf[T]['points'][k]) * 1.05
+cards = [
+    '<div class="grid2">' +
+    card(f'{T}: NDMM vs RRMM Dara-naive vs RRMM Dara-refractory', bs3(tg[T]['points'], unit=U),
+         cap(cohort=f"n = {tg[T]['groups']['NDMM']['n']} / {tg[T]['groups']['RRMM naive']['n']} / "
+                    f"{tg[T]['groups']['RRMM refractory']['n']}, not on Dara at biopsy", unit=LU,
+             test='Kruskal–Wallis; brackets Mann–Whitney between neighbours, unadjusted',
+             statistic=f"{' → '.join(g(tg[T]['groups'][k]['med']) for k in G3)} {U}, KW {peq(tg[T]['kw_p'])}; "
+                       f"NDMM vs refractory {peq(pr[('NDMM', 'RRMM refractory')]['p'])} (not a neighbour pair)",
+             correction=f"BH over 5 genes (F7), {qeq(tg[T]['kw_q'])}"), tight=True) +
+    card(f'{T}: share of malignant cells with a count',
+         bs3(tpf[T]['points'], unit='%', ylab='% of malignant cells', raw=True, ylo=0, yhi=ycap),
+         cap(cohort='same patients', unit='% of cells (psbulk_props)', test='Kruskal–Wallis',
+             statistic=f"{' → '.join(g(tpf[T]['groups'][k]['med']) + '%' for k in G3)}, KW {peq(tpf[T]['kw_p'])}",
+             correction='BH over 5 genes'), tight=True) + '</div>',
+    '<div class="grid2">' + cg3 + '</div>',
+    card('All five targets across the three groups',
+         tbl(['Gene', *[esc(L3[k]) for k in G3], 'KW p', 'KW q', 'NDMM → RRMM naive: log₂ (p / q)',
+              'RRMM naive → refractory: log₂ (p / q)', 'NDMM → RRMM refractory: log₂ (p / q)'], rows3)
+         + tbl(['Gene', *[esc(L3[k]) + ', % cells' for k in G3], 'KW p', 'KW q'], pf_rows3),
+         cap(cohort='as above', unit=f'{U}, median [IQR]; % of malignant cells, median',
+             test='Kruskal–Wallis, then Mann–Whitney for each pair',
+             correction='F7: Kruskal–Wallis BH over 5 genes; pairwise q = BH over the 3 pairs within each gene')),
+    card('How the three groups differ',
+         tbl(['', *[esc(L3[k]) for k in G3], 'All'], TG['table1']),
+         cap(cohort='as above', unit='n / N recorded (%), or median [IQR]',
+             note=f"Groups follow the disease-stage field, as in §5, so AL amyloidosis and plasmacytoma "
+                  f"sit inside them: NDMM = {', '.join(f'{k} {v}' for k, v in nd_c['dyscrasia'].items())}; "
+                  f"relapsed AL in the RRMM arms = {TG['rrmm_al']['RRMM naive']} naive / "
+                  f"{TG['rrmm_al']['RRMM refractory']} refractory. {nd_c['lines'].get('1', 0)} NDMM patients "
+                  f"were biopsied after a non-daratumumab induction "
+                  f"({', '.join(f'{k} {v}' for k, v in nd_c['induction'].items())}).")),
+    card('Adjusted for HP and proliferation, NDMM as reference',
+         tbl(['Gene', 'n', 'RRMM Dara-naive vs NDMM', 'RRMM Dara-refractory vs NDMM', 'HP+', 'Proliferation high'],
+             adj_rows3),
+         cap(cohort='complete case on HP and proliferation', unit='log₂(TMM-CPM + 1) difference [95% CI] (p)',
+             test='OLS, HC3 standard errors', correction='none — post-hoc',
+             note='Prior lines cannot enter: NDMM has none by definition.')),
+    card('Sensitivity: group definitions',
+         tbl(['Definition', 'Gene', *[esc(L3[k]) for k in G3], 'KW p', 'p NDMM–naive', 'p NDMM–refr.',
+              'p naive–refr.'], sens_rows3),
+         cap(cohort='as labelled', unit=f'{U} median (n)', test='Kruskal–Wallis; Mann–Whitney per pair',
+             correction='none — sensitivity')),
+    reading(f"Adding NDMM shows {T} falling along the disease course: "
+            f"{' → '.join(g(tg[T]['groups'][k]['med'], 0) for k in G3)} {U} from NDMM to Dara-naive to "
+            f"Dara-refractory RRMM ({qeq(tg[T]['kw_q'])}). Unadjusted, the step from NDMM to "
+            f"early relapse is {g(pr[('NDMM', 'RRMM naive')]['log2fc'], 2)} log₂ "
+            f"({peq(pr[('NDMM', 'RRMM naive')]['p'])}) and the step to Dara-refractory a further "
+            f"{g(pr[('RRMM naive', 'RRMM refractory')]['log2fc'], 2)} ({peq(pr[('RRMM naive', 'RRMM refractory')]['p'])}); "
+            f"only the ends differ significantly (NDMM vs refractory "
+            f"{g(pr[('NDMM', 'RRMM refractory')]['log2fc'], 2)} log₂, {qeq(pr[('NDMM', 'RRMM refractory')]['q'])}), "
+            f"and that survives adjustment for HP and proliferation ({g(aT['RRMM refractory'][0], 2)} log₂, "
+            f"{peq(aT['RRMM refractory'][3])}). Part of the larger unadjusted Dara step is HP and "
+            f"proliferation: after adjustment it is {g(darT, 2)} log₂, {size_vs(darT, relT)} the relapse "
+            f"step ({g(relT, 2)}). So {T} tracks how far the disease has gone, and the data show no "
+            f"drop that is specific to daratumumab. Two qualifications. The gradient leans on "
+            f"the AL patients filed as NDMM — myeloma only it reads "
+            f"{' → '.join(g(my3['med'][k], 0) for k in G3)} ({peq(my3['kw_p'])}); dropping the "
+            f"post-induction NDMM changes nothing ({peq(un3['kw_p'])}). And the {T}-positive fraction "
+            f"follows the same order ({' → '.join(g(tpf[T]['groups'][k]['med']) + '%' for k in G3)}). "
+            f"CD38 is different: it falls at both steps "
+            f"({' → '.join(g(tg['CD38']['groups'][k]['med'], 0) for k in G3)} {U}), and after adjustment "
+            f"its Dara step ({g(darC, 2)} log₂) is {size_vs(darC, relC)} its relapse step "
+            f"({g(relC, 2)}). GPRC5D and BCMA are flat across all three.")]
+section('06 · Three groups', 'NDMM vs RRMM Dara-naive vs RRMM Dara-refractory', cards,
+        lead='Newly diagnosed, Dara-naive patients added as the reference point, so the RRMM contrast '
+             'can be read against the untreated end of the disease course. RRMM arms are exactly §5\'s. '
+             'Added on request after §5 was reported; corrected as its own family (F7).')
 
 # ================================================================== 6 · comparators
 cg = ''.join(card(f'{LAB[x]}', bs(b2(P[x], 'Naive', 'Refractory'), ['Naive', 'Refractory'],
@@ -399,14 +574,16 @@ cards = [
              test='OLS, HC3 standard errors', correction='none — post-hoc',
              note='Rank-outcome models give the same signs and conclusions; in the JSON.')),
     reading(f'CD38 behaves as the positive control should: {g(pc38["log2fc"], 2)} log₂ lower '
-            f'in refractory patients ({qeq(pc38["q"])}), fewer cells expressing it, and the '
-            f'gap widens after adjustment. So the data can see a daratumumab-associated change '
-            f'of that size; {T}\'s change is a fraction of it and indistinguishable from zero. '
-            f'FCRL5 also falls ({g(P["FCRL5"]["log2fc"], 2)} log₂, {qeq(P["FCRL5"]["q"])}) and '
-            f'stays down after adjustment — worth knowing for an FCRL5-directed therapy '
-            f'after daratumumab, and a reminder that {T} and FCRL5 do not move together here. '
+            f'in refractory patients ({qeq(pc38["q"])}), fewer cells expressing it '
+            f'({qeq(pc38["pf"]["q"])}), and still {g(adjHPC["beta"], 2)} log₂ lower after adjusting '
+            f'for HP and proliferation ({peq(adjHPC["p"])}) — against {g(adjHP["beta"], 2)} for {T} '
+            f'({peq(adjHP["p"])}). So the data can see a daratumumab-associated change of CD38\'s '
+            f'size; {T}\'s gap is smaller and, once HP and proliferation are accounted for, '
+            f'indistinguishable from zero. FCRL5 falls further than {T} '
+            f'({g(P["FCRL5"]["log2fc"], 2)} log₂, {qeq(P["FCRL5"]["q"])}) and stays down after '
+            f'adjustment — worth knowing for an FCRL5-directed therapy after daratumumab. '
             f'GPRC5D and BCMA do not differ.')]
-section('06 · Positive control', 'Can the comparison see a daratumumab effect?', cards,
+section('07 · Positive control', 'Can the comparison see a daratumumab effect?', cards,
         lead='The same contrast for the four comparator targets. CD38 is daratumumab\'s target '
              'and is expected to fall; it calibrates what a real effect looks like here.')
 
@@ -467,13 +644,13 @@ cards = [
             f'{g(adjT["+ prior lines"]["lo"], 1)}…{g(adjT["+ prior lines"]["hi"], 1)} log₂ — '
             f'the data cannot separate the two — while CD38 survives the same treatment. '
             f'Proliferation, not daratumumab, is the covariate that carries weight for '
-            f'{T}, as in the malignant-gate report. Two cautions run the other way: {T} '
-            f'falls with line count inside the naive arm ({peq(sp["Naive"]["p"])}), and when '
-            f'the trial-screening patients are removed the naive arm shrinks to '
-            f'{ex_trial["n_a"]} and the CD38 control itself disappears '
-            f'({g(ex_trialC["med_a"], 0)} vs {g(ex_trialC["med_b"], 0)} {U}). Part of what '
-            f'separates the arms is which study the patient came from.')]
-section('07 · Confounding', 'Prior lines, proliferation and source study', cards,
+            f'{T}, as in the malignant-gate report. Three cautions run the other way: {T} '
+            f'falls with line count inside the naive arm ({peq(sp["Naive"]["p"])}); in the post-hoc '
+            f'subsets the gap reaches nominal significance in {len(sig_sub)} of {n_sub} '
+            f'({esc("; ".join(sig_sub)) or "none"}), uncorrected; and without the trial-screening '
+            f'patients only {ex_trial["n_a"]} Dara-naive patients remain, too few to test. Part of '
+            f'what separates the arms is which study the patient came from.')]
+section('08 · Confounding', 'Prior lines, proliferation and source study', cards,
         lead='Everything in this section is post-hoc. It asks whether the §5 gap — or its '
              'absence — is explained by what else differs between the arms.')
 
@@ -505,7 +682,7 @@ cards = [
                     f'{pair["by_project"]["BISE JnJ"]}); last on-treatment biopsy used',
              unit=U, test='Wilcoxon signed-rank', correction='BH over 5 genes (F4) for level; '
              '% cells and Kydar-only columns unadjusted, post-hoc')),
-    reading(f'Inside the same patients — which removes every between-patient confounder of §7 '
+    reading(f'Inside the same patients — which removes every between-patient confounder of §8 '
             f'— {T} shows no consistent change on daratumumab (median {g(pairT["med_log2"], 2)} '
             f'log₂), though individual patients move both ways ({pairT["n_down2"]} down '
             f'≥ 2-fold, {pairT["n_up2"]} up). CD38 falls '
@@ -514,12 +691,15 @@ cards = [
             f'months of a combination regimen, and the cells sampled on treatment are the '
             f'survivors, so this measures persistence under therapy rather than regulation by '
             f'daratumumab alone. It is the most direct evidence in the report, and it agrees '
-            f'with the cross-sectional null.')]
-section('08 · Within patient', 'Before and during daratumumab', cards,
+            f'with the cross-sectional result once HP and proliferation are accounted for.')]
+section('09 · Within patient', 'Before and during daratumumab', cards,
         lead='Pre-treatment biopsy against the last biopsy taken during a daratumumab-'
              'containing trial regimen, in the same patient.')
 
 # ================================================================== 9 · drug classes
+_dc_eff = [d.get('log2fc', d.get('rho')) for d in dc if d.get('log2fc', d.get('rho')) is not None]
+_dir_word = ('consistently negative' if all(v < 0 for v in _dc_eff) else
+             'mostly negative' if sum(v < 0 for v in _dc_eff) > len(_dc_eff) / 2 else 'mixed')
 items9 = []
 rows9 = []
 for d in dc:
@@ -544,13 +724,156 @@ cards = [
     + details('Table view', tbl(['Variable', 'n no / yes', f'{T} no', f'{T} yes', 'log₂ / ρ', 'p', 'q',
                                  'CD38 log₂ / ρ', 'CD38 q'], rows9)),
     reading(f'No treatment variable predicts {T} after correction (smallest q = {pv(min(dcq))}). '
-            f'The direction is consistently negative — more treatment, slightly less {T} — '
-            f'which is what a proliferation and disease-stage gradient would produce on its own. '
+            f'The direction is {_dir_word} — more treatment, less {T}, by up to '
+            f'{g(abs(min(_dc_eff)), 1)} log₂ — which is what a proliferation and disease-stage '
+            f'gradient would produce on its own. '
             f'CD38 again shows what a real association looks like: it is lower with triple-class '
             f'exposure and refractoriness and falls with line count.')]
-section('09 · Other drug classes', f'{T} against the rest of the treatment history', cards,
+section('10 · Other drug classes', f'{T} against the rest of the treatment history', cards,
         lead='The same question for every other treatment variable the sheet carries, corrected '
              'as one family. Daratumumab in the last line is included here as a timing question.')
+
+# ================================================================== 11 · T-cell redirection
+TR = R['tcell_redirect']
+TRO = TR['order']
+TRL = {TRO[0]: 'No TCR · Dara-naive', TRO[1]: 'No TCR · Dara-refractory',
+       TRO[2]: 'Anti-BCMA', TRO[3]: 'Anti-GPRC5D · (+ anti-BCMA)'}
+TRC = {TRO[0]: 'var(--grey)', TRO[1]: 'var(--grey)', TRO[2]: 'var(--s1)', TRO[3]: 'var(--s2)'}
+trg = TR['genes']
+_ref = TRO[1]
+_ref_pts = {x: sorted(trg[x]['points'][_ref]) for x in GENES}
+_p05 = {x: _m.expm1(_ref_pts[x][max(int(0.05 * (len(_ref_pts[x]) - 1)), 0)]) for x in GENES}
+TP = TR['patients']
+gp = [x for x in TP if x['group'] == TRO[3]]
+bp = [x for x in TP if x['group'] == TRO[2]]
+g_lost = [x for x in gp if x['GPRC5D'] is not None and x['GPRC5D'] < _p05['GPRC5D']]
+b_lost = [x for x in TP if x['deep'] and x['TNFRSF17'] is not None and x['TNFRSF17'] < _p05['TNFRSF17']]
+both_lost = [x for x in g_lost if x in b_lost]
+_nb = len([x for x in b_lost if x['group'] == TRO[2]])
+_nb_lost_word = 'none' if _nb == 0 else str(_nb)
+s10 = TR.get('slide10')
+
+
+def bs4(x, unit=U, **kw):
+    return bs({k: trg[x]['points'][k] for k in TRO}, TRO, labels=TRL, unit=unit, W=560,
+              highlight=[TRO[3]], **kw)
+
+
+def vs(x, k):
+    d = trg[x]['vs_refr'][k]
+    return f"{g(d.get('log2fc'), 2)} log₂, {peq(d.get('p'))}"
+
+
+grp_rows = [[('<b>' + esc(LAB[x]) + '</b>' if x == T else esc(LAB[x])),
+             *[f"{g(trg[x]['groups'][k]['med'])} [{g(trg[x]['groups'][k]['q25'])}–{g(trg[x]['groups'][k]['q75'])}]"
+               for k in TRO], vs(x, TRO[2]), vs(x, TRO[3]),
+             ' / '.join(f"{g(trg[x]['pf'][k])}%" for k in TRO)] for x in GENES]
+pat_rows = [[esc(x['patient']), esc(TRL[x['group']]), esc(x['agents']), g(x['lines'], 0),
+             f"{x['cells']}{'' if x['deep'] else ' †'}",
+             f"<b>{g(x[T])}</b>", f"{g(x['pf_' + T])}%", g(x['pctile_vs_refr'], 0),
+             g(x['TNFRSF17'], 0), g(x['GPRC5D'], 0), g(x['FCRL5'], 0), g(x['CD38'], 0),
+             esc(x['dyscrasia'] or '—')] for x in TP]
+pair_rows = [[esc(x['patient']), esc(x['after']), ' → '.join(esc(t) for t in x['time']),
+              ' → '.join(str(c) for c in x['cells']),
+              *[' → '.join(fm(_m.expm1(v), 0) for v in x[gg]) for gg in [T, 'TNFRSF17', 'GPRC5D', 'FCRL5']],
+              ' → '.join(f'{fm(v, 1)}%' for v in x['pf_' + T])] for x in TR['pairs']]
+PCOL3 = {pr_['patient']: ('var(--s2)' if 'talquetamab' in pr_['after'] else 'var(--s1)') for pr_ in TR['pairs']}
+cards = []
+if s10:
+    cards.append(card('From the cohort deck (slide 10) to this panel',
+        tbl(['', 'Anti-BCMA', 'Anti-GPRC5D'], [
+            ['RRMM exposed, deck rule (≥ 100 cells of any type, first biopsy)', s10['Anti-BCMA']['n'], s10['Anti-GPRC5D']['n']],
+            ['… with a malignant pseudobulk taken after exposure, ≥ 20 cells', s10['Anti-BCMA']['any20'], s10['Anti-GPRC5D']['any20']],
+            ['… ≥ 50 cells', s10['Anti-BCMA']['any50'], s10['Anti-GPRC5D']['any50']],
+            ['No malignant pseudobulk at all', esc(', '.join(s10['Anti-BCMA']['no_malignant'])),
+             esc(', '.join(s10['Anti-GPRC5D']['no_malignant']))]]),
+        cap(cohort='cohort_characterisation, all ≥ 100 rule, RRMM entity',
+            note='Every anti-GPRC5D patient was also anti-BCMA exposed. Expression needs malignant cells, so the '
+                 'panels below use biopsies with ≥ 50 malignant cells. They also pick up exposed biopsies the '
+                 'deck does not count: later biopsies of the same patient (the deck takes the first), relapsed '
+                 'AL filed as RRMM, and the post-CAR-T biopsy of the CAR-T study.')))
+cards += [
+    '<div class="grid2">' +
+    card(f'{T} after T-cell-redirecting therapy', bs4(T),
+         cap(cohort=f"one biopsy per patient, ≥ 50 malignant cells; n = {' / '.join(str(TR['n'][k]) for k in TRO)}",
+             unit=LU, test='Mann–Whitney vs the Dara-refractory group without T-cell redirection',
+             statistic=f"anti-BCMA {vs(T, TRO[2])}; anti-GPRC5D {vs(T, TRO[3])}",
+             correction='none — descriptive'), tight=True) +
+    card('GPRC5D: the antigen-escape control', bs4('GPRC5D'),
+         cap(cohort='same biopsies', unit=LU, test='Mann–Whitney vs the same reference',
+             statistic=f"anti-GPRC5D {vs('GPRC5D', TRO[3])}", correction='none — descriptive'), tight=True)
+    + '</div>',
+    '<div class="grid2">' +
+    card(f'{T} against GPRC5D, every patient',
+         legend([('anti-GPRC5D (+ anti-BCMA)', 'var(--s2)'), ('anti-BCMA', 'var(--s1)'),
+                  ('no T-cell redirection', 'var(--grey)')]) +
+         X.scatter_log(TR['scatter']['GPRC5D'], TRC, 'GPRC5D, log1p(TMM-CPM)', f'{T}, log1p(TMM-CPM)',
+                       order=[TRO[0], TRO[1], TRO[2], TRO[3]], highlight=(TRO[2], TRO[3])),
+         cap(cohort='same biopsies', unit=LU,
+             note='Points at the left edge have lost GPRC5D; their height is the FCRL2 that remains.'), tight=True) +
+    card(f'{T} against BCMA, every patient',
+         legend([('anti-GPRC5D (+ anti-BCMA)', 'var(--s2)'), ('anti-BCMA', 'var(--s1)'),
+                  ('no T-cell redirection', 'var(--grey)')]) +
+         X.scatter_log(TR['scatter']['TNFRSF17'], TRC, 'BCMA (TNFRSF17), log1p(TMM-CPM)', f'{T}, log1p(TMM-CPM)',
+                       order=[TRO[0], TRO[1], TRO[2], TRO[3]], highlight=(TRO[2], TRO[3])),
+         cap(cohort='same biopsies', unit=LU), tight=True) + '</div>',
+    card('Every exposed patient',
+         tbl(['Patient', 'Group', 'T-cell-redirecting agents before biopsy', 'Prior lines', 'Malignant cells',
+              f'{T}', f'% cells {T}', f'{T} percentile vs reference', 'BCMA', 'GPRC5D', 'FCRL5', 'CD38', 'Diagnosis'],
+             pat_rows),
+         cap(cohort=f'{len(TP)} patients; † = 20–49 malignant cells, shown here only',
+             unit=f'{U}; percentile within the {TR["n"][_ref]} Dara-refractory patients without T-cell redirection',
+             note='Values for 20–49-cell biopsies come from a TMM normalisation over all malignant pseudobulks '
+                  f'≥ 20 cells (agreement with the main normalisation on shared biopsies ρ = {g(TR["norm_check_rho"], 3)}). '
+                  'RRAL = relapsed AL amyloidosis filed under RRMM in the stage field.')),
+    card('All five targets by group',
+         tbl(['Gene', *[esc(TRL[k]) for k in TRO], 'Anti-BCMA vs reference', 'Anti-GPRC5D vs reference',
+              '% cells, four groups'], grp_rows),
+         cap(cohort='≥ 50 malignant cells', unit=f'{U} median [IQR]; % of malignant cells, median',
+             test='Mann–Whitney vs Dara-refractory without T-cell redirection', correction='none — descriptive')),
+]
+if TR['pairs']:
+    cards += [
+        '<div class="grid2">' +
+        card(f'{T}: the same patient before and after', X.slope(
+            [[x[T][0], x[T][1], x['patient'], x['patient']] for x in TR['pairs']], PCOL3,
+            labels=('Before', 'After / on'), ylab=LU, W=360, H=360),
+            cap(cohort=f"{len(TR['pairs'])} patients with biopsies on both sides", unit=LU,
+                note='Blue: anti-BCMA (CAR-T or belantamab); orange: on talquetamab.'), tight=True) +
+        card('GPRC5D: same patients', X.slope(
+            [[x['GPRC5D'][0], x['GPRC5D'][1], x['patient'], x['patient']] for x in TR['pairs']], PCOL3,
+            labels=('Before', 'After / on'), ylab=LU, W=360, H=360),
+            cap(cohort='same patients', unit=LU), tight=True) + '</div>',
+        card('Paired biopsies, values',
+             tbl(['Patient', 'Therapy between the biopsies', 'Time points', 'Malignant cells', T, 'BCMA',
+                  'GPRC5D', 'FCRL5', f'% cells {T}'], pair_rows),
+             cap(cohort='≥ 20 malignant cells on both sides', unit=f'{U} (normalised over all ≥ 20-cell pseudobulks)',
+                 note='Single patients; no test.'))]
+cards.append(reading(
+    f"Descriptive, and small: {TR['n'][TRO[2]]} anti-BCMA-exposed and {TR['n'][TRO[3]]} anti-GPRC5D-exposed "
+    f"patients with enough malignant cells. Three things stand out. GPRC5D behaves as an escape control "
+    f"should: {len(g_lost)} of {len(gp)} talquetamab-exposed tumours sit below the reference group's 5th "
+    f"percentile ({fm(_p05['GPRC5D'], 0)} {U}), and the group median is {g(trg['GPRC5D']['groups'][TRO[3]]['med'])} "
+    f"against {g(trg['GPRC5D']['groups'][_ref]['med'])}. {T} does not follow it: the same patients have a median "
+    f"{T} of {g(trg[T]['groups'][TRO[3]]['med'])} against {g(trg[T]['groups'][_ref]['med'])} in the reference "
+    f"({vs(T, TRO[3])}), and in the GPRC5D-low tumours it ranges "
+    f"{fm(min(x[T] for x in g_lost), 0)}–{fm(max(x[T] for x in g_lost), 0)} {U}"
+    + (f" — {len(both_lost)} of them ({esc(', '.join(x['patient'] for x in both_lost))}) are also below the "
+       f"reference 5th percentile for BCMA ({', '.join(fm(x['TNFRSF17'], 0) for x in both_lost)} {U}), "
+       f"with {T} at {', '.join(fm(x[T], 0) for x in both_lost)}" if both_lost else '')
+    + f". After anti-BCMA therapy {T} is {g(trg[T]['groups'][TRO[2]]['med'])} against "
+      f"{g(trg[T]['groups'][_ref]['med'])} ({vs(T, TRO[2])}), with the same wide spread as the reference "
+      f"group, and BCMA transcript is retained ({_nb_lost_word} of {len([x for x in bp if x['deep']])} below "
+      f"the reference 5th percentile). "
+      f"For positioning, {T} transcript persists after both BCMA- and GPRC5D-directed therapy, including in "
+      f"tumours that no longer express GPRC5D. Whether the protein persists is not addressed here, and with "
+      f"this n neither the anti-BCMA nor the anti-GPRC5D {T} comparison can rule out a moderate shift."))
+section('11 · After T-cell redirection', f'{T} after anti-BCMA and anti-GPRC5D therapy', cards,
+        lead=f'The positioning question: is {T} still there after the targets used today? Patients whose '
+             f'biopsy was taken after anti-BCMA (belantamab, BCMA bispecifics, BCMA CAR-T) or anti-GPRC5D '
+             f'(talquetamab) therapy, against relapsed patients who never had T-cell-redirecting therapy. The '
+             f'Dara-refractory group is the fair reference: every exposed patient is Dara-refractory too. '
+             f'Descriptive only — the groups are small, and the p-values are unadjusted.')
 
 # ================================================================== 10 · later Dara
 L10 = R['later_dara']
@@ -594,7 +917,7 @@ cards = [
             f'they move together. That looks like a broader shift in the plasma-cell programme '
             f'rather than anything specific to {T}. The Kydar landmark '
             f'and BISE depth of response repeat the {T} null.')]
-section('10 · Response to later daratumumab', f'Does {T} at biopsy predict the next Dara line?', cards,
+section('12 · Response to later daratumumab', f'Does {T} at biopsy predict the next Dara line?', cards,
         lead='Block 3 of the drug sheet records how the patient fared on each agent after the '
              'biopsy. For daratumumab this is mostly Kydar (DKRd) plus DVRd and similar regimens.')
 
@@ -723,7 +1046,7 @@ cards = [
             f'Third, in this uniformly Dara-refractory cohort {T} carries no information about '
             f'CAR-T response or PFS — though with {c6[T]["n_nr"]} progressors at 6 months that '
             f'is a weak null.')]
-section('11 · CAR-T cohort', 'Single cells in the Dara-refractory setting', cards,
+section('13 · CAR-T cohort', 'Single cells in the Dara-refractory setting', cards,
         lead=f'cart_mm_project, pre-infusion marrow before anti-BCMA CAR-T. Malignant cells '
              f'selected by annotation; healthy donors excluded. Almost every patient is '
              f'Dara-refractory, so this section cannot compare by daratumumab; it asks what '
@@ -732,15 +1055,22 @@ section('11 · CAR-T cohort', 'Single cells in the Dara-refractory setting', car
 # ================================================================== 12 · conclusions
 concl = f'''
 <p class="lead"><b>What the data supports.</b></p>
-<p class="lead"><b>{T} is not lost after daratumumab.</b> Three designs agree: the
-cross-sectional RRMM contrast ({g(pT["log2fc"], 2)} log₂, {peq(pT["p"])}), the same contrast
-adjusted for lines, HP and proliferation ({peq(adjT[FULL]["p"])}), and — most directly —
-the within-patient change on daratumumab ({g(pairT["med_log2"], 2)} log₂, {qeq(pairT["q"])}).
-The fraction of malignant cells carrying {T} does not move either.</p>
+<p class="lead"><b>{T} is not lost after daratumumab.</b> Three designs point the same way:
+the cross-sectional RRMM gap ({g(pT["log2fc"], 2)} log₂, {peq(pT["p"])}) is {sigword(pT["p"])}
+and shrinks once HP and proliferation ({peq(adjHP["p"])}) and prior lines
+({peq(adjT[FULL]["p"])}) are accounted for; and — most directly — within patient {T} does not
+change on daratumumab ({g(pairT["med_log2"], 2)} log₂, {qeq(pairT["q"])}). The fraction of
+malignant cells carrying {T} does not move either.</p>
 <p class="lead"><b>The null is informative, not a power failure.</b> CD38, the gene
 daratumumab targets, falls in every design that tests it: cross-sectionally
 ({qeq(pc38["q"])}), after adjustment, and within patient ({qeq(pairC["q"])}). BCMA also falls
 within patient. The data can see a daratumumab-associated change; {T} is not showing one.</p>
+<p class="lead"><b>Across the disease course {T} declines</b> from NDMM to heavily
+pre-treated RRMM. After adjustment the step that coincides with daratumumab is
+{size_vs(darT, relT)} the relapse step; CD38's is {size_vs(darC, relC)} its relapse step (§6).</p>
+<p class="lead"><b>{T} is still there after T-cell-redirecting therapy</b>, including in
+tumours that have lost GPRC5D after talquetamab — the setting where a new target is needed
+most (§11).</p>
 <p class="lead"><b>No other treatment class moves {T}</b> after correction, including
 anti-BCMA exposure. The weak downward drift with more treatment is in line with the
 proliferation effect already established for {T}.</p>
@@ -753,10 +1083,18 @@ mechanisms that leave the transcript alone (trogocytosis, complement-mediated st
 unchanged {T} transcript does not prove unchanged {T} protein; flow on matched pre/post samples
 would.</p>
 <p class="lead"><b>The cross-sectional contrast cannot separate daratumumab from line of
-therapy.</b> The two arms barely overlap in line count and come from different studies, and
-the CD38 control itself is carried by the trial-screening patients (it vanishes without them,
-n = {ex_trial["n_a"]} naive). The within-patient result is what carries the conclusion, and it rests on {pair["n"]} patients over a
+therapy.</b> The two arms barely overlap in line count and come from different studies;
+without the trial-screening patients only {ex_trial["n_a"]} Dara-naive patients remain. Three
+post-hoc subsets reach nominal significance for {T}, uncorrected. The within-patient result is what carries the conclusion, and it rests on {pair["n"]} patients over a
 short interval on combination regimens.</p>
+<p class="lead"><b>The Dara-naive definition was tightened after the first version.</b>
+{len(DCH["moved"])} patients whose only history was zero-filled flags are now unknown; with them
+the {T} gap read {g(DCH["genes"][T]["old"]["log2fc"], 2)} log₂, {peq(DCH["genes"][T]["old"]["p"])}
+(§5).</p>
+<p class="lead"><b>The anti-BCMA and anti-GPRC5D panels are small.</b>
+{R["tcell_redirect"]["n"]["Anti-BCMA"]} and {R["tcell_redirect"]["n"]["Anti-GPRC5D (all also anti-BCMA)"]} patients
+with enough malignant cells; many exposed patients have too few malignant cells to profile, which may
+itself select for tumours that persisted. The paired biopsies are single patients.</p>
 <p class="lead"><b>Later Dara refractoriness is under-sampled.</b> {lat[T]["n_b"]} patients were
 refractory to their next daratumumab line. The lower {T} in that group may be real, but it
 travels with lower BCMA, CD38 and FCRL5 and cannot be called {T}-specific.</p>
@@ -764,7 +1102,7 @@ travels with lower BCMA, CD38 and FCRL5 and cannot be called {T}-specific.</p>
 to CAR-T outcome, but it is not a replication, and its outcome analysis has
 {c6[T]["n_nr"]} progressors at 6 months.</p>
 '''
-section('12 · Interpretation', 'What this supports, and what it does not', [hero(concl)])
+section('14 · Interpretation', 'What this supports, and what it does not', [hero(concl)])
 
 # ================================================================== 13 · methods
 meth = tbl(['', ''], [
@@ -775,12 +1113,14 @@ meth = tbl(['', ''], [
              f'filter (its <code>mars_fcrl2_common.load()</code>, reused unchanged). % cells = '
              f'<code>psbulk_props</code>. log1p for tests and plots; rank tests are base-invariant.'],
     ['Daratumumab status', 'Block 1 of the drug sheet (1 exposed, 2 refractory; blank = not given '
-                           'if a treatment record exists). BISE: PT_PRDARA / PT_PRLINES from '
+                           'if a treatment record exists — a line count or regimen text; flags '
+                           'alone do not count). BISE: PT_PRDARA / PT_PRLINES from '
                            '<code>bise_mm_project</code> patient_df_v2. Kydar C4/C10 and BISE '
                            'C1D22/C3D1 = on Dara.'],
     ['Families', 'F1 primary ({T}, single test) · F2 four comparators, BH · F3 drug-class panel, '
                  'BH · F4 paired, 5 genes, BH · F5 next-Dara response, 5 genes, BH · F6 CAR-T '
-                 '6-month response, 5 genes, BH. All else post-hoc, labelled on its card.'.format(T=T)],
+                 '6-month response, 5 genes, BH · F7 NDMM vs RRMM Dara-naive vs RRMM Dara-refractory, '
+                 'Kruskal–Wallis, 5 genes, BH (added on request). All else post-hoc, labelled on its card.'.format(T=T)],
     ['Adjusted models', esc(A['note'])],
     ['CAR-T cohort', f'<code>cart_mm_project/data/processed/adata_cart_spid_umap.h5ad</code>; '
                      f'malignant cells by <code>Populations</code>; counts layer only. Pseudobulk '
@@ -789,7 +1129,7 @@ meth = tbl(['', ''], [
     ['Environments', '<code>cell2cell_env</code> for the MARS/SPID scripts (the malignant report\'s '
                      'env); <code>cart_env</code> for the CAR-T script (that repo\'s canonical env).'],
 ])
-section('13 · Methods', 'How this was built', [card('Definitions', meth, cap(cohort='as in each section', note=
+section('15 · Methods', 'How this was built', [card('Definitions', meth, cap(cohort='as in each section', note=
         'Build: mars_fcrl2_tx_common.py → mars_fcrl2_tx_analysis.py → mars_fcrl2_tx_cart_analysis.py '
         '→ mars_fcrl2_tx_make_report.py. The JSONs are the contract; every number on this page '
         'is read from them.'))])

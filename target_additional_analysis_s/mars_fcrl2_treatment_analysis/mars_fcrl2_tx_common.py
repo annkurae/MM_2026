@@ -13,7 +13,11 @@ Three blocks per agent:
   `<Drug>.2`  medications after biopsy             2 = refractory, 3 = NA (unknown),
                                                    4 = sensitive (responded)
 A blank in blocks 1-2 means "not given" ONLY when the patient has a treatment
-record at all (`HIST_COLS` below). Without one, blank = unknown.
+record at all (`HIST_COLS` below). Without one, blank = unknown. The refractory
+/ exposure flags (`Daratumumab ref.`, `Triple Exp.`, ...) do NOT count as a record:
+7 RRMM patients carry them all as 0 with no line count and no regimen text, which
+reads as zero-filled placeholders (rule tightened 2026-10-21; their flags-only
+status is kept in `flags_only` so the old 64-patient result can be shown).
 
 BISE JnJ
 --------
@@ -83,9 +87,10 @@ CLASS_ORDER = ['PI', 'IMiD', 'Anti-CD38', 'Auto-SCT', 'Anti-BCMA', 'Anti-GPRC5D'
                'Anti-FcRH5', 'Anti-SLAMF7', 'XPO1 inhibitor', 'BCL2 inhibitor',
                'Alkylator / chemo', 'Steroid']
 
-# A patient has a treatment record if any of these is filled.
-HIST_COLS = ['No. of Pre-Biopsy Treatment Regimens', 'Daratumumab ref.',
-             'Pre-Biopsy - All lines', 'Triple Exp.']
+# A patient has a treatment record if any of these is filled: a line count or the
+# regimen text. Flags alone are not a record (see the module docstring).
+HIST_COLS = ['No. of Pre-Biopsy Treatment Regimens', 'Pre-Biopsy - All lines']
+FLAG_COLS = ['Daratumumab ref.', 'Triple Exp.', 'Triple Ref.']
 
 # On-treatment biopsy time points, by project. Every regimen listed contains
 # daratumumab (Kydar = DKRd; BISE = Tal-D / Tal-DP / DPd).
@@ -134,6 +139,10 @@ def build_tx(o, base_obs):
     known = pd.Series(False, index=o.index)
     for c in HIST_COLS:
         known |= _txt(o[c]).notna()
+    flags = pd.Series(False, index=o.index)
+    for c in FLAG_COLS:
+        flags |= _txt(o[c]).notna()
+    d['flags_only'] = flags & ~known      # filled flags, no line count, no regimen text
     lines = _num(o['No. of Pre-Biopsy Treatment Regimens'])
 
     # BISE: prior Dara and prior lines from the BISE patient table.
@@ -171,6 +180,12 @@ def build_tx(o, base_obs):
         if f'{col}.2' in o:
             d[f'post_{col}'] = _num(o[f'{col}.2']).map(
                 {2: 'Refractory', 3: 'Unknown', 4: 'Sensitive'})
+        # Block 2 (last regimen) is part of block 1 (all lines): an agent recorded in
+        # the last regimen but blank in block 1 takes the block-2 value (e.g. cart_p32
+        # talquetamab). Same rule as cohort_characterisation's prep().
+        b2 = d[f'last_{col}'].isin(['Exposed', 'Refractory']) & \
+            ~d[f'any_{col}'].isin(['Exposed', 'Refractory'])
+        d.loc[b2, f'any_{col}'] = d.loc[b2, f'last_{col}']
 
     # BISE: block 1 for Dara from PT_PRDARA (refractoriness not recorded)
     d.loc[isb, 'any_Daratumumab'] = prdara.map({'N': 'Not given', 'Y': 'Exposed'}).values
@@ -252,7 +267,7 @@ def load(force=False):
     obs = D['obs'].drop(columns=[c for c in list(tx.columns) + stale
                                  if c in D['obs'].columns])
     obs = obs.join(tx)
-    for c in ['hist_known', 'on_dara', 'naive_by_stage']:
+    for c in ['hist_known', 'on_dara', 'naive_by_stage', 'flags_only']:
         obs[c] = obs[c].astype(bool)
     D['obs'] = obs
     D['props'] = props

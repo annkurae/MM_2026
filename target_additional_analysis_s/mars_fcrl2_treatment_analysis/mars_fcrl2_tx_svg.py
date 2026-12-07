@@ -207,3 +207,33 @@ def scatter_grp(points, colors, xlab, ylab, W=520, xint=True):
                  f'style="fill:{colors.get(g, "var(--s1)")}" {tip(t)}/>')
     s.append('</svg>')
     return ''.join(s)
+
+
+def scatter_log(points, colors, xlab, ylab, W=440, order=None, highlight=()):
+    """Square scatter, both axes log1p on the shared range. points: (x, y, group, id).
+    Groups drawn in `order` so the highlighted ones sit on top; only `highlight`
+    groups get the large marker."""
+    x0, y0 = 58, 18
+    SIDE = W - x0 - 18
+    x1, y1 = x0 + SIDE, y0 + SIDE
+    H = y1 + 46
+    sc = lambda v: (v - LLO) / (LHI - LLO) * SIDE
+    s = [f'<svg viewBox="0 0 {W} {H}" class="ch bx" role="img" aria-label="{esc(ylab)} versus {esc(xlab)}">']
+    for tv, tl in LTICKS:
+        s.append(f'<line class="grid" x1="{x0}" y1="{y1 - sc(tv):.1f}" x2="{x1}" y2="{y1 - sc(tv):.1f}"/>')
+        s.append(f'<text class="tick" x="{x0 - 8}" y="{y1 - sc(tv) + 4:.1f}" text-anchor="end">{tl}</text>')
+        s.append(f'<text class="tick" x="{x0 + sc(tv):.1f}" y="{y1 + 16}" text-anchor="middle">{tl}</text>')
+    s.append(f'<text class="axlab" x="{(x0 + x1) / 2:.0f}" y="{H - 6}" text-anchor="middle">{esc(xlab)}</text>')
+    s.append(f'<text class="axlab" x="14" y="{(y0 + y1) / 2:.0f}" '
+             f'transform="rotate(-90 14 {(y0 + y1) / 2:.0f})" text-anchor="middle">{esc(ylab)}</text>')
+    s.append(spines(x0, x1, y0, y1))
+    for grp in (order or list(colors)):
+        big = grp in highlight
+        for x, y, g, pid in points:
+            if g != grp or x is None or y is None:
+                continue
+            t = f'{pid} · {g} · {xlab.split(",")[0]} {fm(_np.expm1(x))} · {ylab.split(",")[0]} {fm(_np.expm1(y))} TMM-CPM'
+            s.append(f'<circle class="pt pt2" cx="{x0 + sc(x):.1f}" cy="{y1 - sc(y):.1f}" '
+                     f'r="{5.5 if big else 3.5}" style="fill:{colors[g]}{";opacity:1" if big else ""}" {tip(t)}/>')
+    s.append('</svg>')
+    return ''.join(s)
