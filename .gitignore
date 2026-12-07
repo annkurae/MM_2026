@@ -35,3 +35,10 @@ figures/
 target_additional_analysis_s/*fcrl2*/*.html
 target_additional_analysis_s/*fcrl2*/*results*.json
 target_additional_analysis_s/*fcrl2*/*.npz
+
+# Cohort baseline characterisation outputs carry per-patient data; keep them local
+cohort_characterisation/*.html
+cohort_characterisation/*.json
+cohort_characterisation/*.pkl
+cohort_characterisation/__pycache__/
+cohort_characterisation/out/
